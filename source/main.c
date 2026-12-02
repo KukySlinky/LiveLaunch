@@ -16,7 +16,7 @@ static int launcher_thread(SceSize args, void *argp) {
     int combo_prev = 0;
 
     while (g_running) {
-        SceCtrlData pad = {0};
+        SceCtrlData pad;
         if (sceCtrlPeekBufferPositive2(0, &pad, 1) > 0) {
             int combo = (pad.buttons & COMBO) == COMBO;
             if (combo && !combo_prev) {

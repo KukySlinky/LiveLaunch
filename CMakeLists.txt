@@ -18,6 +18,7 @@ target_link_libraries(${PLUGIN_NAME}
     SceCtrl_stub
     SceAppMgr_stub
     SceLibKernel_stub
+    SceKernelThreadMgr_stub
 )
 
 # 3. Convertir el ELF a un plugin .suprx
