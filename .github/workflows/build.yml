@@ -1,0 +1,42 @@
+name: Build Plugin
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    container:
+      image: vitasdk/vitasdk:latest
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Comprobar toolchain
+        run: |
+          which arm-vita-eabi-gcc
+          cmake --version
+
+      - name: Configurar CMake
+        run: |
+          mkdir -p build
+          cd build
+          cmake ..
+
+      - name: Compilar
+        run: |
+          cd build
+          make -j$(nproc)
+
+      - name: Subir artefacto (.suprx)
+        uses: actions/upload-artifact@v4
+        with:
+          name: livearea_hotkey_launcher
+          path: build/*.suprx
+          if-no-files-found: error
