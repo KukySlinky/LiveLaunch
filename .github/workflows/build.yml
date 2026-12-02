@@ -15,26 +15,26 @@ jobs:
       image: vitasdk/vitasdk:latest
 
     steps:
-      - name: Checkout del código
+      - name: Check out code
         uses: actions/checkout@v4
 
-      - name: Instalar CMake y Make
+      - name: Install CMake and Make
         run: |
           apt-get update
           apt-get install -y --no-install-recommends cmake make build-essential
 
-      - name: Configurar CMake
+      - name: Configure CMake
         run: |
           mkdir -p build
           cd build
           cmake -DCMAKE_TOOLCHAIN_FILE=${VITASDK}/share/vita.toolchain.cmake ..
 
-      - name: Compilar
+      - name: Build
         run: |
           cd build
           make -j$(nproc)
 
-      - name: Subir artefacto (.suprx)
+      - name: Upload artifact (.suprx)
         uses: actions/upload-artifact@v4
         with:
           name: livearea_hotkey_launcher
