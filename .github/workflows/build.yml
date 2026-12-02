@@ -20,8 +20,8 @@ jobs:
 
       - name: Instalar CMake y Make
         run: |
-          apk update
-          apk add cmake make build-base
+          apt-get update
+          apt-get install -y --no-install-recommends cmake make build-essential
 
       - name: Configurar CMake
         run: |
