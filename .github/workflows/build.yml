@@ -18,16 +18,16 @@ jobs:
       - name: Checkout del código
         uses: actions/checkout@v4
 
-      - name: Comprobar toolchain
+      - name: Instalar CMake y Make
         run: |
-          which arm-vita-eabi-gcc
-          cmake --version
+          apk update
+          apk add cmake make build-base
 
       - name: Configurar CMake
         run: |
           mkdir -p build
           cd build
-          cmake ..
+          cmake -DCMAKE_TOOLCHAIN_FILE=${VITASDK}/share/vita.toolchain.cmake ..
 
       - name: Compilar
         run: |
