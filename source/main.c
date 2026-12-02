@@ -4,7 +4,7 @@
 #include <psp2/kernel/threadmgr.h>
 
 #define TARGET_TITLEID "GTASA0000"
-/* L y R físicos se reportan como L1/R1 con las funciones "2" de SceCtrl */
+/* The physical L and R are reported as L1/R1 by the SceCtrl "2" functions */
 #define COMBO (SCE_CTRL_L1 | SCE_CTRL_R1 | SCE_CTRL_SQUARE)
 
 static const char *TARGET_URI = "psgm:play?titleid=" TARGET_TITLEID;

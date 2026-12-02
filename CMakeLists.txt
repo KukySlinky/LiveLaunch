@@ -8,10 +8,10 @@ include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 
 set(PLUGIN_NAME LiveLaunch)
 
-# 1. Compilar el código fuente a un ELF
+# 1. Build the source into an ELF
 add_executable(${PLUGIN_NAME} source/main.c)
 
-# 2. Plugin: sin crt0, el punto de entrada es module_start
+# 2. Plugin: no crt0, the entry point is module_start
 target_link_options(${PLUGIN_NAME} PRIVATE -nostdlib)
 
 target_link_libraries(${PLUGIN_NAME}
@@ -21,5 +21,5 @@ target_link_libraries(${PLUGIN_NAME}
     SceKernelThreadMgr_stub
 )
 
-# 3. Convertir el ELF a un plugin .suprx
+# 3. Convert the ELF into a .suprx plugin
 vita_create_self(${PLUGIN_NAME}.suprx ${PLUGIN_NAME} CONFIG ${CMAKE_SOURCE_DIR}/exports.yml)
