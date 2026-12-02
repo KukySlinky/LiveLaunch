@@ -1,0 +1,16 @@
+# Build
+build/
+*.suprx
+*.elf
+*.velf
+*.self
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
