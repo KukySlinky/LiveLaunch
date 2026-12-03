@@ -1,29 +1,141 @@
 #include <psp2/ctrl.h>
 #include <psp2/appmgr.h>
+#include <psp2/io/fcntl.h>
 #include <psp2/kernel/modulemgr.h>
 #include <psp2/kernel/threadmgr.h>
 
-#define TARGET_TITLEID "GTASA0000"
+#define CONFIG_PATH "ux0:data/livelaunch.txt"
+#define MAX_ENTRIES 16
+#define TITLEID_LEN 9
+#define URI_PREFIX "psgm:play?titleid="
+
+/* Written to CONFIG_PATH when the file does not exist */
+static const char DEFAULT_CONFIG[] =
+    "# One game per line: BUTTONS=TITLEID\n"
+    "# Buttons: L R UP DOWN LEFT RIGHT CROSS CIRCLE SQUARE TRIANGLE START SELECT\n"
+    "# Use at least two buttons. Reboot after editing.\n"
+    "L+R+SQUARE=GTASA0000\n";
+
 /* The physical L and R are reported as L1/R1 by the SceCtrl "2" functions */
-#define COMBO (SCE_CTRL_L1 | SCE_CTRL_R1 | SCE_CTRL_SQUARE)
+static const struct { const char *name; unsigned int mask; } BUTTONS[] = {
+    {"L", SCE_CTRL_L1},           {"R", SCE_CTRL_R1},
+    {"UP", SCE_CTRL_UP},          {"DOWN", SCE_CTRL_DOWN},
+    {"LEFT", SCE_CTRL_LEFT},      {"RIGHT", SCE_CTRL_RIGHT},
+    {"CROSS", SCE_CTRL_CROSS},    {"CIRCLE", SCE_CTRL_CIRCLE},
+    {"SQUARE", SCE_CTRL_SQUARE},  {"TRIANGLE", SCE_CTRL_TRIANGLE},
+    {"START", SCE_CTRL_START},    {"SELECT", SCE_CTRL_SELECT},
+};
+#define BUTTON_COUNT (sizeof(BUTTONS) / sizeof(BUTTONS[0]))
 
-static const char *TARGET_URI = "psgm:play?titleid=" TARGET_TITLEID;
+typedef struct {
+    unsigned int combo;
+    char uri[sizeof(URI_PREFIX) + TITLEID_LEN];
+} Entry;
 
+static Entry g_entries[MAX_ENTRIES];
+static int g_entry_count = 0;
+static unsigned int g_all_buttons = 0;
+static char g_file[4096];
 static SceUID g_thread_id = -1;
 static volatile int g_running = 1;
 
+static char upper(char c) {
+    return (c >= 'a' && c <= 'z') ? c - 'a' + 'A' : c;
+}
+
+static unsigned int button_mask(const char *s, int len) {
+    for (unsigned int i = 0; i < BUTTON_COUNT; i++) {
+        int j = 0;
+        while (j < len && BUTTONS[i].name[j] == upper(s[j])) j++;
+        if (j == len && BUTTONS[i].name[j] == '\0') return BUTTONS[i].mask;
+    }
+    return 0;
+}
+
+/* Parses "BUTTON+BUTTON=TITLEID"; invalid lines are ignored */
+static void parse_line(const char *line, int len) {
+    char text[128];
+    int n = 0;
+    for (int i = 0; i < len && line[i] != '#'; i++) {
+        if (line[i] == ' ' || line[i] == '\t' || line[i] == '\r') continue;
+        if (n >= (int)sizeof(text)) return;
+        text[n++] = line[i];
+    }
+
+    unsigned int combo = 0;
+    int buttons = 0, start = 0, i;
+    for (i = 0; i < n; i++) {
+        if (text[i] != '+' && text[i] != '=') continue;
+        unsigned int mask = button_mask(text + start, i - start);
+        if (!mask) return;
+        if (!(combo & mask)) buttons++;
+        combo |= mask;
+        start = i + 1;
+        if (text[i] == '=') break;
+    }
+    if (i >= n || buttons < 2 || n - start != TITLEID_LEN) return;
+    if (g_entry_count >= MAX_ENTRIES) return;
+
+    Entry *e = &g_entries[g_entry_count++];
+    int pos = 0;
+    for (const char *p = URI_PREFIX; *p; p++) e->uri[pos++] = *p;
+    for (int k = 0; k < TITLEID_LEN; k++) e->uri[pos++] = upper(text[start + k]);
+    e->uri[pos] = '\0';
+    e->combo = combo;
+}
+
+static void parse_config(const char *data, int size) {
+    int start = 0;
+    /* Skip the UTF-8 BOM some editors add */
+    if (size >= 3 && (unsigned char)data[0] == 0xEF && (unsigned char)data[1] == 0xBB &&
+        (unsigned char)data[2] == 0xBF) start = 3;
+    for (int i = start; i <= size; i++) {
+        if (i == size || data[i] == '\n') {
+            parse_line(data + start, i - start);
+            start = i + 1;
+        }
+    }
+}
+
+static void load_config(void) {
+    for (unsigned int i = 0; i < BUTTON_COUNT; i++) g_all_buttons |= BUTTONS[i].mask;
+
+    SceUID fd = sceIoOpen(CONFIG_PATH, SCE_O_RDONLY, 0);
+    if (fd >= 0) {
+        int size = sceIoRead(fd, g_file, sizeof(g_file));
+        sceIoClose(fd);
+        if (size > 0) parse_config(g_file, size);
+        return;
+    }
+
+    fd = sceIoOpen(CONFIG_PATH, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_EXCL, 0666);
+    if (fd >= 0) {
+        sceIoWrite(fd, DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG) - 1);
+        sceIoClose(fd);
+    }
+    parse_config(DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG) - 1);
+}
+
 static int launcher_thread(SceSize args, void *argp) {
-    int combo_prev = 0;
+    unsigned int previous = 0;
+
+    load_config();
 
     while (g_running) {
         SceCtrlData pad;
         if (sceCtrlPeekBufferPositive2(0, &pad, 1) > 0) {
-            int combo = (pad.buttons & COMBO) == COMBO;
-            if (combo && !combo_prev) {
-                sceAppMgrLaunchAppByUri(0xFFFFF, TARGET_URI);
-                sceKernelDelayThread(2 * 1000 * 1000);
+            /* Exact match, so L+SQUARE and L+R+SQUARE stay different */
+            unsigned int pressed = pad.buttons & g_all_buttons;
+            if (pressed != previous) {
+                previous = pressed;
+                for (int i = 0; i < g_entry_count; i++) {
+                    if (pressed == g_entries[i].combo) {
+                        sceAppMgrLaunchAppByUri(0xFFFFF, g_entries[i].uri);
+                        sceKernelDelayThread(2 * 1000 * 1000);
+                        break;
+                    }
+                }
             }
-            combo_prev = combo;
         }
         sceKernelDelayThread(50 * 1000);
     }

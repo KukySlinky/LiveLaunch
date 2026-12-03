@@ -13,10 +13,12 @@ add_executable(${PLUGIN_NAME} source/main.c)
 
 # 2. Plugin: no crt0, the entry point is module_start
 target_link_options(${PLUGIN_NAME} PRIVATE -nostdlib)
+target_compile_options(${PLUGIN_NAME} PRIVATE -ffreestanding -fno-tree-loop-distribute-patterns)
 
 target_link_libraries(${PLUGIN_NAME}
     SceCtrl_stub
     SceAppMgr_stub
+    SceIofilemgr_stub
     SceLibKernel_stub
     SceKernelThreadMgr_stub
 )
