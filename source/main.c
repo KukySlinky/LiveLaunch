@@ -11,10 +11,16 @@
 
 /* Written to CONFIG_PATH when the file does not exist */
 static const char DEFAULT_CONFIG[] =
-    "# One game per line: BUTTONS=TITLEID\n"
-    "# Buttons: L R UP DOWN LEFT RIGHT CROSS CIRCLE SQUARE TRIANGLE START SELECT\n"
-    "# Use at least two buttons. Reboot after editing.\n"
-    "L+R+SQUARE=GTASA0000\n";
+    "# LiveLaunch - works only on the LiveArea\n"
+    "#\n"
+    "# Format:  BUTTONS=TITLEID   (one game per line)\n"
+    "# Buttons: L R UP DOWN LEFT RIGHT\n"
+    "#          CROSS CIRCLE SQUARE TRIANGLE START SELECT\n"
+    "# Rules:   2+ buttons, 9-character Title ID\n"
+    "# Example: L+R+TRIANGLE=ABCD12345\n"
+    "# Reboot after saving.\n"
+    "\n"
+    "L+R+START=GTASA0000\n";
 
 /* The physical L and R are reported as L1/R1 by the SceCtrl "2" functions */
 static const struct { const char *name; unsigned int mask; } BUTTONS[] = {
@@ -116,6 +122,20 @@ static void load_config(void) {
     parse_config(DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG) - 1);
 }
 
+/* True only when no application is in the foreground */
+static int on_livearea(void) {
+    SceInt32 ids[16];
+    int count = sceAppMgrGetRunningAppIdListForShell(ids, 16);
+    if (count < 0) return 0;
+
+    for (int i = 0; i < count && i < 16; i++) {
+        SceAppMgrAppStatus status;
+        if (_sceAppMgrGetStatusByAppId(ids[i], &status) < 0) return 0;
+        if (status.is_active) return 0;
+    }
+    return 1;
+}
+
 static int launcher_thread(SceSize args, void *argp) {
     unsigned int previous = 0;
 
@@ -130,8 +150,11 @@ static int launcher_thread(SceSize args, void *argp) {
                 previous = pressed;
                 for (int i = 0; i < g_entry_count; i++) {
                     if (pressed == g_entries[i].combo) {
-                        sceAppMgrLaunchAppByUri(0xFFFFF, g_entries[i].uri);
-                        sceKernelDelayThread(2 * 1000 * 1000);
+                        /* After a successful launch, ignore input while the app opens */
+                        if (on_livearea() &&
+                            sceAppMgrLaunchAppByUri(0xFFFFF, g_entries[i].uri) >= 0) {
+                            sceKernelDelayThread(5 * 1000 * 1000);
+                        }
                         break;
                     }
                 }
