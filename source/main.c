@@ -122,6 +122,14 @@ static void load_config(void) {
     parse_config(DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG) - 1);
 }
 
+/*
+ * Not declared by every VitaSDK version. The status block is 0x80 bytes
+ * (vita-headers, SceAppMgrAppStatus) and is_active is the 15th word.
+ */
+#define STATUS_WORDS 32
+#define STATUS_IS_ACTIVE 14
+int _sceAppMgrGetStatusByAppId(int app_id, void *status);
+
 /* True only when no application is in the foreground */
 static int on_livearea(void) {
     SceInt32 ids[16];
@@ -129,9 +137,9 @@ static int on_livearea(void) {
     if (count < 0) return 0;
 
     for (int i = 0; i < count && i < 16; i++) {
-        SceAppMgrAppStatus status;
-        if (_sceAppMgrGetStatusByAppId(ids[i], &status) < 0) return 0;
-        if (status.is_active) return 0;
+        unsigned int status[STATUS_WORDS];
+        if (_sceAppMgrGetStatusByAppId(ids[i], status) < 0) return 0;
+        if (status[STATUS_IS_ACTIVE]) return 0;
     }
     return 1;
 }
